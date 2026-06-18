@@ -34,6 +34,14 @@
             android:theme="@style/BaseUnityGameActivityTheme"
             android:process=":Unity"
             android:screenOrientation="fullSensor"></activity>
+
+        <!-- IPC bridge between host process and the :Unity process. Not exported:
+             only this app can bind. UnityPlayer.UnitySendMessage requires the
+             service to live in the same process as the engine. -->
+        <service
+            android:name=".UnityBridgeService"
+            android:process=":Unity"
+            android:exported="false" />
     </application>
 
 </manifest>

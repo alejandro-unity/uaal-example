@@ -1,16 +1,26 @@
 package com.unity.mynativeapp;
 
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
+import android.os.RemoteException;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 
 import android.view.View;
 import android.widget.Button;
+import android.widget.TextView;
 import android.widget.Toast;
 
 public class MainActivity extends AppCompatActivity {
@@ -25,6 +35,60 @@ public class MainActivity extends AppCompatActivity {
     private Button mShowUnityButton;
     private Button mShowUnityGameButton;
 
+    // ===== IPC bridge state =====
+    private Messenger mToBridge;
+    private boolean mBridgeBound = false;
+    private boolean mUnityReady = false;
+    private TextView mBridgeStatus;
+
+    private final Messenger mFromBridge = new Messenger(new Handler(Looper.getMainLooper()) {
+        @Override
+        public void handleMessage(Message msg) {
+            switch (msg.what) {
+                case UnityBridgeService.EVT_UNITY_READY:
+                    mUnityReady = true;
+                    updateBridgeStatus("Bridge: Unity ready");
+                    break;
+                case UnityBridgeService.EVT_SCENE_READY: {
+                    String scene = msg.getData().getString(UnityBridgeService.KEY_SCENE);
+                    updateBridgeStatus("Bridge: scene '" + scene + "' rendered");
+                    // Host is now safe to invoke vehicle-data APIs — gate any auto-stream here.
+                    break;
+                }
+                case UnityBridgeService.EVT_API_RESULT: {
+                    String result = msg.getData().getString(UnityBridgeService.KEY_RESULT);
+                    updateBridgeStatus("Bridge: API result " + result);
+                    break;
+                }
+                case UnityBridgeService.EVT_UNITY_GONE:
+                    mUnityReady = false;
+                    updateBridgeStatus("Bridge: Unity process gone");
+                    break;
+            }
+        }
+    });
+
+    private final ServiceConnection mConn = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            mToBridge = new Messenger(service);
+            mBridgeBound = true;
+            updateBridgeStatus("Bridge: bound, waiting for Unity");
+            // Register replyTo so the service can push events back. If Unity is already
+            // up (e.g. user re-entered MainActivity), the service responds with EVT_UNITY_READY.
+            Message m = Message.obtain(null, UnityBridgeService.CMD_REGISTER);
+            m.replyTo = mFromBridge;
+            try { mToBridge.send(m); } catch (RemoteException ignored) { }
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            mToBridge = null;
+            mBridgeBound = false;
+            mUnityReady = false;
+            updateBridgeStatus("Bridge: disconnected");
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,7 +100,25 @@ public class MainActivity extends AppCompatActivity {
         setSupportActionBar(toolbar);
         adjustButtons();
 
+        mBridgeStatus = findViewById(R.id.bridge_status);
         handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        bindService(new Intent(this, UnityBridgeService.class), mConn, Context.BIND_AUTO_CREATE);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (mBridgeBound) {
+            unbindService(mConn);
+            mBridgeBound = false;
+            mToBridge = null;
+            mUnityReady = false;
+        }
     }
 
     @Override
@@ -117,6 +199,56 @@ public class MainActivity extends AppCompatActivity {
     public void onClickFinish(View v) {
         unloadUnity(true);
     }
+
+    // ===== IPC bridge click handlers =====
+
+    public void onClickBridgeRed(View v)    { sendColor("red"); }
+    public void onClickBridgeBlue(View v)   { sendColor("blue"); }
+
+    public void onClickBridgeReload(View v) {
+        if (!ensureBridgeBound()) return;
+        Bundle b = new Bundle();
+        b.putString(UnityBridgeService.KEY_SCENE, "SampleScene");
+        sendToBridge(UnityBridgeService.CMD_SHOW_SCENE, b);
+    }
+
+    private void sendColor(String color) {
+        if (!ensureBridgeBound()) return;
+        Bundle b = new Bundle();
+        b.putString(UnityBridgeService.KEY_COLOR, color);
+        sendToBridge(UnityBridgeService.CMD_CHANGE_COLOR, b);
+    }
+
+    private boolean ensureBridgeBound() {
+        if (!mBridgeBound || mToBridge == null) {
+            showToast("Bridge not bound yet — wait a moment");
+            return false;
+        }
+        if (!mUnityReady) {
+            // The service queues commands until Unity reports ready, so this is a UX hint,
+            // not an error. Comment this out if your app prefers silent queuing.
+            showToast("Unity not ready — command will be queued");
+        }
+        return true;
+    }
+
+    private void sendToBridge(int what, Bundle data) {
+        if (mToBridge == null) return;
+        Message m = Message.obtain(null, what);
+        if (data != null) m.setData(data);
+        m.replyTo = mFromBridge;
+        try {
+            mToBridge.send(m);
+        } catch (RemoteException e) {
+            showToast("Send failed: " + e.getMessage());
+        }
+    }
+
+    private void updateBridgeStatus(String text) {
+        if (mBridgeStatus != null) mBridgeStatus.setText(text);
+    }
+
+    // ===== existing helpers (unchanged) =====
 
     private void showToast(String message) {
         CharSequence text = message;

@@ -44,6 +44,39 @@
             android:onClick="onClickFinish"
             android:text="@string/finish_unity" />
 
+        <!-- ===== IPC bridge demo ===== -->
+
+        <TextView
+            android:id="@+id/bridge_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/fab_margin"
+            android:text="@string/bridge_status_idle" />
+
+        <Button
+            android:id="@+id/bridge_red_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/fab_margin"
+            android:onClick="onClickBridgeRed"
+            android:text="@string/bridge_red" />
+
+        <Button
+            android:id="@+id/bridge_blue_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/fab_margin"
+            android:onClick="onClickBridgeBlue"
+            android:text="@string/bridge_blue" />
+
+        <Button
+            android:id="@+id/bridge_reload_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/fab_margin"
+            android:onClick="onClickBridgeReload"
+            android:text="@string/bridge_reload" />
+
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

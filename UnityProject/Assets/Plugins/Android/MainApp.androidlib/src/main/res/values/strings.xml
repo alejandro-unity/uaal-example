@@ -5,4 +5,8 @@
     <string name="show_unity">Show Unity</string>
     <string name="show_unity_game">Show UnityGameActivity</string>
     <string name="finish_unity">Finish Unity</string>
+    <string name="bridge_status_idle">Bridge: unbound</string>
+    <string name="bridge_red">Bridge: Red</string>
+    <string name="bridge_blue">Bridge: Blue</string>
+    <string name="bridge_reload">Bridge: Reload SampleScene</string>
 </resources>
